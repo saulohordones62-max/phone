@@ -20,6 +20,12 @@ abstract class CrudController extends Controller
 
     protected array $columns = [];
 
+    protected array $columnLabels = [];
+
+    protected array $displayColumns = [];
+
+    protected array $with = [];
+
     abstract protected function fields(?int $id): array;
 
     private function can(string $action): void
@@ -30,13 +36,21 @@ abstract class CrudController extends Controller
     public function index(Request $r)
     {
         $this->can('view');
-        $items = $this->model::query()->when($r->q, fn ($query, $q) => $query->where(function ($w) use ($q) {
+        $items = $this->model::query()->with($this->with)->when($r->q, fn ($query, $q) => $query->where(function ($w) use ($q) {
             foreach ($this->search as $c) {
                 $w->orWhere($c, 'like', "%{$q}%");
             }
         }))->latest()->paginate(20)->withQueryString();
 
-        return view('crud.index', ['items' => $items, 'fields' => $this->fields(null), 'columns' => $this->columns, 'route' => $this->route, 'title' => $this->title]);
+        return view('crud.index', [
+            'items' => $items,
+            'fields' => $this->fields(null),
+            'columns' => $this->columns,
+            'columnLabels' => $this->columnLabels,
+            'displayColumns' => $this->displayColumns,
+            'route' => $this->route,
+            'title' => $this->title,
+        ]);
     }
 
     private function form($item)

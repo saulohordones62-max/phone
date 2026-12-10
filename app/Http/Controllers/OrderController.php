@@ -19,7 +19,26 @@ class OrderController extends CrudController
 
     protected array $search = ['reported_defect', 'status'];
 
-    protected array $columns = ['id', 'client_id', 'status', 'total'];
+    protected array $columns = ['id', 'client_id', 'device_id', 'technician_id', 'status', 'total', 'created_at'];
+
+    protected array $columnLabels = [
+        'id' => 'Nº',
+        'client_id' => 'Cliente',
+        'device_id' => 'Aparelho',
+        'technician_id' => 'Técnico responsável',
+        'total' => 'Valor total',
+        'created_at' => 'Criada em',
+    ];
+
+    protected array $displayColumns = [
+        'client_id' => 'client.name',
+        'device_id' => 'device_display',
+        'technician_id' => 'technician.name',
+        'total' => 'total_display',
+        'created_at' => 'created_at_display',
+    ];
+
+    protected array $with = ['client', 'device', 'technician'];
 
     protected function fields(?int $id): array
     {
