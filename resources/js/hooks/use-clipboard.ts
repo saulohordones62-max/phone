@@ -9,24 +9,51 @@ export function useClipboard(): UseClipboardReturn {
     const [copiedText, setCopiedText] = useState<CopiedValue>(null);
 
     const copy: CopyFn = async (text) => {
-        if (!navigator?.clipboard) {
-            console.warn('Clipboard not supported');
-
-            return false;
-        }
-
         try {
-            await navigator.clipboard.writeText(text);
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else if (!copyWithSelection(text)) {
+                setCopiedText(null);
+
+                return false;
+            }
+
             setCopiedText(text);
 
             return true;
         } catch (error) {
+            if (copyWithSelection(text)) {
+                setCopiedText(text);
+
+                return true;
+            }
+
             console.warn('Copy failed', error);
             setCopiedText(null);
-
             return false;
         }
     };
 
     return [copiedText, copy];
+}
+
+function copyWithSelection(text: string): boolean {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.select();
+
+    let copied = false;
+
+    try {
+        copied = document.execCommand('copy');
+    } finally {
+        textarea.remove();
+    }
+
+    return copied;
 }

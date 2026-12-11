@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use Illuminate\Validation\Rule;
 
 class ClientController extends CrudController
 {
@@ -22,7 +23,7 @@ class ClientController extends CrudController
     {
         return [
             'name' => ['Nome', 'text', 'required|string|max:255'],
-            'cpf' => ['CPF', 'text', 'nullable|string|max:255'],
+            'cpf' => ['CPF', 'text', ['nullable', 'string', 'max:20', Rule::unique('clients', 'cpf')->where('team_id', $this->currentTeamId())->ignore($id)]],
             'phone' => ['Telefone', 'text', 'nullable|string|max:255'],
             'whatsapp' => ['WhatsApp', 'text', 'nullable|string|max:255'],
             'email' => ['E-mail', 'email', 'nullable|email'],

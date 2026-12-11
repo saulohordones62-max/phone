@@ -22,11 +22,11 @@
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style>
             html {
-                background-color: oklch(1 0 0);
+                background-color: #070d19;
             }
 
             html.dark {
-                background-color: oklch(0.145 0 0);
+                background-color: #070d19;
             }
         </style>
 
@@ -42,7 +42,7 @@
             <title>{{ config('app.name', 'Laravel') }}</title>
         </x-inertia::head>
     </head>
-    <body class="font-sans antialiased">
+<body class="pt-theme font-sans antialiased">
         <x-inertia::app />
     </body>
 </html>

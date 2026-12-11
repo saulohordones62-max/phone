@@ -2,13 +2,16 @@
 
 namespace App\Console\Commands;
 
+use App\Actions\Teams\CreateTeam;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Throwable;
 
@@ -28,17 +31,20 @@ class SetupFirstAdmin extends Command
                     }
 
                     $name = trim((string) $this->ask('Nome completo'));
+                    $username = mb_strtolower(trim((string) $this->ask('Nome de usuÃ¡rio')));
                     $email = mb_strtolower(trim((string) $this->ask('E-mail')));
                     $password = (string) $this->secret('Senha (mínimo de 12 caracteres)');
                     $passwordConfirmation = (string) $this->secret('Confirme a senha');
 
                     $validator = Validator::make([
                         'name' => $name,
+                        'username' => $username,
                         'email' => $email,
                         'password' => $password,
                         'password_confirmation' => $passwordConfirmation,
                     ], [
                         'name' => ['required', 'string', 'max:255'],
+                        'username' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9._-]+$/', 'unique:users,username'],
                         'email' => ['required', 'email', 'max:255', 'unique:users,email'],
                         'password' => [
                             'required',
@@ -56,13 +62,28 @@ class SetupFirstAdmin extends Command
                         return self::FAILURE;
                     }
 
-                    User::query()->create([
+                    $recoveryCode = Str::upper(Str::random(16));
+                    $this->newLine();
+                    $this->components->warn('Anote este cÃ³digo de recuperaÃ§Ã£o. Ele serÃ¡ exibido somente agora:');
+                    $this->line($recoveryCode);
+                    $this->newLine();
+
+                    if (! $this->confirm('VocÃª anotou o cÃ³digo de recuperaÃ§Ã£o?', false)) {
+                        $this->components->error('ConfiguraÃ§Ã£o cancelada. Nenhuma conta foi criada.');
+
+                        return self::FAILURE;
+                    }
+
+                    $admin = User::query()->create([
                         'name' => $name,
+                        'username' => $username,
                         'email' => $email,
                         'password' => $password,
                         'role' => 'admin',
                         'active' => true,
                     ]);
+                    $admin->forceFill(['recovery_code_hash' => Hash::make($recoveryCode)])->save();
+                    app(CreateTeam::class)->handle($admin, $admin->name."'s Team", isPersonal: true);
 
                     $this->components->info('Administrador inicial criado com sucesso.');
 

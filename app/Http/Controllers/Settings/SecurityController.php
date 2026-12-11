@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -55,9 +58,26 @@ class SecurityController extends Controller
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
-        $request->user()->update([
+        $user = $request->user();
+        $user->update([
             'password' => $request->password,
         ]);
+        $user->forceFill(['remember_token' => Str::random(60)])->save();
+        DB::table('sessions')
+            ->where('user_id', $user->getKey())
+            ->where('id', '!=', $request->session()->getId())
+            ->delete();
+        if (Schema::hasTable('activity_logs')) {
+            DB::table('activity_logs')->insert([
+                'user_id' => $user->getKey(),
+                'team_id' => $user->current_team_id,
+                'action' => 'password_changed',
+                'module' => 'auth',
+                'details' => json_encode(['ip' => $request->ip()], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 

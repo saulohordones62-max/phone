@@ -1,9 +1,13 @@
 <?php
 
+use App\Actions\Teams\CreateTeam;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 
 function phoneTechUser(array $attributes = []): User
 {
@@ -11,20 +15,29 @@ function phoneTechUser(array $attributes = []): User
 
     $sequence++;
 
-    return User::query()->create(array_merge([
+    $user = User::query()->create(array_merge([
         'name' => 'PhoneTech User '.$sequence,
         'email' => 'user'.$sequence.'@example.com',
         'password' => 'password',
         'role' => 'atendente',
         'active' => true,
     ], $attributes));
+    app(CreateTeam::class)->handle($user, $user->name."'s Team", isPersonal: true);
+
+    $recoveryCodeHash = array_key_exists('recovery_code_hash', $attributes)
+        ? $attributes['recovery_code_hash']
+        : Hash::make('TESTRECOVERYCODE12');
+    $user->forceFill(['recovery_code_hash' => $recoveryCodeHash])->save();
+
+    return $user;
 }
 
 test('login screen uses the PhoneTech authentication page', function () {
     $this->get(route('login'))
         ->assertOk()
-        ->assertViewIs('login')
-        ->assertSee('Bem-vindo de volta');
+        ->assertInertia(fn ($page) => $page
+            ->component('auth/login')
+            ->where('csrfToken', csrf_token()));
 });
 
 test('active users can log in and log out with a regenerated session', function () {
@@ -39,11 +52,37 @@ test('active users can log in and log out with a regenerated session', function 
 
     $this->assertAuthenticatedAs($user);
     expect(session()->getId())->not->toBe($sessionId);
+    $this->assertTrue(session()->get('remember_authenticated_account'));
+
+    $this->get('/orders')
+        ->assertOk()
+        ->assertViewIs('orders.index')
+        ->assertSee('phonetech.remembered-accounts');
 
     $this->post(route('logout'))
         ->assertRedirect(route('login'));
 
     $this->assertGuest();
+});
+
+test('login redirects an old dashboard destination to the orders homepage', function () {
+    $user = phoneTechUser(['active' => true]);
+
+    $this->withSession(['url.intended' => '/dashboard'])->post(route('login.store'), [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertRedirect('/orders');
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('the team dashboard route renders the PhoneTech overview', function () {
+    $user = phoneTechUser(['active' => true]);
+
+    $this->actingAs($user)
+        ->get('/saulo-melo/dashboard')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('dashboard'));
 });
 
 test('inactive users cannot log in or continue an existing session', function () {
@@ -54,7 +93,7 @@ test('inactive users cannot log in or continue an existing session', function ()
             'email' => $user->email,
             'password' => 'password',
         ])
-        ->assertSessionHasErrors('email');
+        ->assertSessionHasErrors('identity');
 
     $this->actingAs($user)
         ->get('/orders')
@@ -76,12 +115,12 @@ test('login attempts are rate limited by email and address', function () {
     $this->post(route('login.store'), [
         'email' => $email,
         'password' => 'incorrect',
-    ])->assertSessionHasErrors('email');
+    ])->assertSessionHasErrors('identity');
 });
 
 test('guests can open authentication pages but cannot access the system', function () {
     $this->get('/orders')->assertRedirect(route('login'));
-    $this->get('/login')->assertOk()->assertViewIs('login');
+    $this->get('/login')->assertOk()->assertInertia(fn ($page) => $page->component('auth/login'));
     $this->get('/register')->assertOk()->assertViewIs('register');
 });
 
@@ -115,7 +154,8 @@ test('a valid reset token changes the stored password', function () {
         'password_confirmation' => 'NewPhoneTech2026!Strong',
     ])->assertRedirect(route('login'));
 
-    expect(Hash::check('NewPhoneTech2026!Strong', $user->fresh()->password))->toBeTrue();
+    expect(Hash::check('NewPhoneTech2026!Strong', $user->fresh()->password))->toBeTrue()
+        ->and($user->fresh()->recovery_code_hash)->toBeNull();
 });
 
 test('the three profiles follow the PhoneTech permission matrix', function () {
@@ -124,10 +164,11 @@ test('the three profiles follow the PhoneTech permission matrix', function () {
     $attendant = new User(['role' => 'atendente']);
 
     expect($admin->allowed('users', 'delete'))->toBeTrue()
+        ->and((new User(['role' => 'proprietario']))->allowed('users', 'delete'))->toBeTrue()
         ->and($technician->allowed('orders', 'edit'))->toBeTrue()
         ->and($technician->allowed('finance', 'view'))->toBeFalse()
         ->and($technician->allowed('users', 'view'))->toBeFalse()
-        ->and($attendant->allowed('finance', 'create'))->toBeTrue()
+        ->and($attendant->allowed('finance', 'create'))->toBeFalse()
         ->and($attendant->allowed('finance', 'edit'))->toBeFalse()
         ->and($attendant->allowed('users', 'view'))->toBeFalse();
 });
@@ -141,6 +182,7 @@ test('only administrators can manage users and user passwords are hashed', funct
 
     $this->actingAs($admin)->post('/users', [
         'name' => 'Atendente PhoneTech',
+        'username' => 'atendente',
         'email' => 'atendente@example.com',
         'password' => 'PhoneTech2026!',
         'role' => 'atendente',
@@ -157,9 +199,11 @@ test('only administrators can manage users and user passwords are hashed', funct
 test('the initial setup command creates one administrator and cannot run again', function () {
     $this->artisan('phone-tech:setup-admin')
         ->expectsQuestion('Nome completo', 'Administrador PhoneTech')
+        ->expectsQuestion('Nome de usuÃ¡rio', 'admin')
         ->expectsQuestion('E-mail', 'admin@example.com')
         ->expectsQuestion('Senha (mínimo de 12 caracteres)', 'PhoneTech2026!Strong')
         ->expectsQuestion('Confirme a senha', 'PhoneTech2026!Strong')
+        ->expectsConfirmation('VocÃª anotou o cÃ³digo de recuperaÃ§Ã£o?', 'yes')
         ->expectsOutputToContain('Administrador inicial criado com sucesso.')
         ->assertSuccessful();
 
@@ -167,7 +211,9 @@ test('the initial setup command creates one administrator and cannot run again',
 
     expect($admin->role)->toBe('admin')
         ->and($admin->active)->toBeTrue()
-        ->and(Hash::check('PhoneTech2026!Strong', $admin->password))->toBeTrue();
+        ->and(Hash::check('PhoneTech2026!Strong', $admin->password))->toBeTrue()
+        ->and($admin->recovery_code_hash)->not->toBeNull()
+        ->and($admin->recovery_code_hash)->not->toBe('');
 
     $this->artisan('phone-tech:setup-admin')
         ->expectsOutputToContain('já existe um administrador')
@@ -179,9 +225,11 @@ test('the initial administrator command remains usable after pending public sign
 
     $this->artisan('phone-tech:setup-admin')
         ->expectsQuestion('Nome completo', 'Administrador PhoneTech')
+        ->expectsQuestion('Nome de usuÃ¡rio', 'admin')
         ->expectsQuestion('E-mail', 'admin@example.com')
         ->expectsQuestion('Senha (mínimo de 12 caracteres)', 'PhoneTech2026!Strong')
         ->expectsQuestion('Confirme a senha', 'PhoneTech2026!Strong')
+        ->expectsConfirmation('VocÃª anotou o cÃ³digo de recuperaÃ§Ã£o?', 'yes')
         ->expectsOutputToContain('Administrador inicial criado com sucesso.')
         ->assertSuccessful();
 
@@ -195,6 +243,7 @@ test('the final active administrator cannot be demoted or deactivated', function
     $this->actingAs($admin)
         ->put('/users/'.$admin->id, [
             'name' => $admin->name,
+            'username' => $admin->username,
             'email' => $admin->email,
             'password' => '',
             'role' => 'atendente',
@@ -204,4 +253,178 @@ test('the final active administrator cannot be demoted or deactivated', function
 
     expect($admin->fresh()->role)->toBe('admin')
         ->and($admin->fresh()->active)->toBeTrue();
+});
+
+test('users can authenticate with their username and failed attempts lock the account for ten minutes', function () {
+    $user = phoneTechUser(['username' => 'repair.tech']);
+
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $this->post(route('login.store'), [
+            'identity' => 'repair.tech',
+            'password' => 'incorrect',
+        ])->assertSessionHasErrors('identity');
+    }
+
+    expect($user->fresh()->failed_login_attempts)->toBe(5)
+        ->and($user->fresh()->locked_until)->not->toBeNull();
+
+    $this->post(route('login.store'), [
+        'identity' => 'repair.tech',
+        'password' => 'password',
+    ])->assertSessionHasErrors('identity');
+
+    $this->travel(11)->minutes();
+    $this->post(route('login.store'), [
+        'identity' => 'repair.tech',
+        'password' => 'password',
+    ])->assertRedirect('/orders');
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->fresh()->failed_login_attempts)->toBe(0)
+        ->and($user->fresh()->locked_until)->toBeNull();
+});
+
+test('authenticated sessions expire after fifteen minutes without activity', function () {
+    $user = phoneTechUser();
+
+    $this->actingAs($user)
+        ->withSession(['auth.last_activity_at' => now()->subMinutes(16)->timestamp])
+        ->get('/orders')
+        ->assertRedirect(route('login'));
+
+    $this->assertGuest();
+});
+
+test('profile photos are resized to public square jpeg files and can be removed', function () {
+    Storage::fake('public');
+    $user = phoneTechUser();
+
+    $this->actingAs($user)
+        ->post(route('profile.avatar.upload'), ['avatar' => UploadedFile::fake()->image('portrait.png', 320, 240)])
+        ->assertRedirect(route('profile.edit'));
+
+    $user->refresh();
+    expect($user->avatar_path)->toEndWith('.jpg')
+        ->and(getimagesize(Storage::disk('public')->path($user->avatar_path))[0])->toBe(192)
+        ->and(getimagesize(Storage::disk('public')->path($user->avatar_path))[1])->toBe(192);
+
+    $this->actingAs($user)->get(route('profile.avatar'))->assertOk()->assertHeader('content-type', 'image/jpeg');
+
+    $this->delete(route('profile.avatar.remove'))->assertRedirect(route('profile.edit'));
+    expect($user->fresh()->avatar_path)->toBeNull();
+});
+
+test('legacy users confirm identity before a recovery code hash is configured', function () {
+    $user = phoneTechUser(['recovery_code_hash' => null]);
+    $recoveryCode = null;
+
+    $this->actingAs($user)->get(route('recovery-code.edit'))
+        ->assertOk()
+        ->assertInertia(function ($page) use ($user, &$recoveryCode): void {
+            $page->component('settings/recovery-code')->where('email', $user->email);
+            $recoveryCode = $page->toArray()['props']['code'];
+        });
+
+    expect($recoveryCode)->toMatch('/^[A-Z0-9]{16}$/');
+
+    $this->post(route('recovery-code.store'), [
+        'email' => $user->email,
+        'current_password' => 'password',
+        'recovery_code_confirmation' => $recoveryCode,
+    ])->assertRedirect(route('profile.edit'));
+
+    expect(Hash::check($recoveryCode, $user->fresh()->recovery_code_hash))->toBeTrue()
+        ->and($user->fresh()->recovery_code_hash)->not->toBe($recoveryCode);
+});
+
+test('recovery codes are single use and password recovery requires a new code after login', function () {
+    $user = phoneTechUser(['username' => 'service.tech']);
+    $recoveryCode = 'RECOVERYCODE1234';
+    $user->forceFill(['recovery_code_hash' => Hash::make($recoveryCode)])->save();
+
+    $this->post(route('recovery.store'), [
+        'username' => 'service.tech',
+        'recovery_code' => $recoveryCode,
+        'password' => 'StrongPhoneTech2040!',
+        'password_confirmation' => 'StrongPhoneTech2040!',
+    ])->assertRedirect(route('login'));
+
+    expect(Hash::check('StrongPhoneTech2040!', $user->fresh()->password))->toBeTrue()
+        ->and($user->fresh()->recovery_code_hash)->toBeNull();
+
+    $this->post(route('recovery.store'), [
+        'username' => 'service.tech',
+        'recovery_code' => $recoveryCode,
+        'password' => 'AnotherPhoneTech2040!',
+        'password_confirmation' => 'AnotherPhoneTech2040!',
+    ])->assertSessionHasErrors('username');
+
+    $this->post(route('login.store'), [
+        'identity' => 'service.tech',
+        'password' => 'StrongPhoneTech2040!',
+    ])->assertRedirect('/orders');
+
+    $this->get('/orders')->assertRedirect(route('recovery-code.edit'));
+});
+
+test('remembered account metadata is verified against active accounts only', function () {
+    $user = phoneTechUser(['username' => 'saved.tech']);
+
+    $this->get(route('remembered-accounts.index', ['ids' => [$user->public_id]]))
+        ->assertOk()
+        ->assertJsonPath('accounts.0.name', $user->name)
+        ->assertJsonPath('accounts.0.username', 'saved.tech')
+        ->assertJsonMissingPath('accounts.0.password');
+
+    $user->forceFill(['active' => false])->save();
+
+    $this->get(route('remembered-accounts.index', ['ids' => [$user->public_id]]))
+        ->assertOk()
+        ->assertJsonPath('accounts', []);
+});
+
+test('authentication audit records actions without sensitive fields', function () {
+    $user = phoneTechUser(['username' => 'audit.tech']);
+
+    $this->post(route('login.store'), [
+        'identity' => 'audit.tech',
+        'password' => 'incorrect',
+    ])->assertSessionHasErrors('identity');
+
+    $this->post(route('login.store'), [
+        'identity' => 'audit.tech',
+        'password' => 'password',
+    ])->assertRedirect('/orders');
+
+    $this->post(route('logout'))->assertRedirect(route('login'));
+
+    $events = DB::table('activity_logs')->where('user_id', $user->id)->pluck('action')->all();
+
+    expect($events)->toContain('login_failed', 'login', 'logout');
+    expect(DB::table('activity_logs')->where('user_id', $user->id)->pluck('details')->implode(' '))
+        ->not->toContain('incorrect', 'password');
+});
+
+test('only privileged users can view an employee audit history', function () {
+    $employee = phoneTechUser(['username' => 'employee.audit']);
+    $admin = phoneTechUser(['role' => 'admin']);
+    $technician = phoneTechUser(['role' => 'tecnico']);
+    $employee->teams()->syncWithoutDetaching([$admin->current_team_id => ['role' => 'member']]);
+    $employee->forceFill(['current_team_id' => $admin->current_team_id])->save();
+    $technician->teams()->syncWithoutDetaching([$admin->current_team_id => ['role' => 'member']]);
+
+    $this->post(route('login.store'), [
+        'identity' => 'employee.audit',
+        'password' => 'password',
+    ])->assertRedirect('/orders');
+    $this->post(route('logout'));
+
+    $this->actingAs($admin)
+        ->get(route('users.activity', $employee->id))
+        ->assertOk()
+        ->assertJsonFragment(['action' => 'login']);
+
+    $this->actingAs($technician)
+        ->get(route('users.activity', $employee->id))
+        ->assertForbidden();
 });

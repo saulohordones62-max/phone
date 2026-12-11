@@ -33,6 +33,18 @@ test('profile information can be updated', function () {
     expect($user->email_verified_at)->toBeNull();
 });
 
+test('a user can update their own unique username', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->patch(route('profile.update'), [
+        'name' => $user->name,
+        'username' => 'updated.handle',
+        'email' => $user->email,
+    ])->assertSessionHasNoErrors();
+
+    expect($user->fresh()->username)->toBe('updated.handle');
+});
+
 test('email is stored in lowercase so the user can still log in', function () {
     $user = User::factory()->create();
 

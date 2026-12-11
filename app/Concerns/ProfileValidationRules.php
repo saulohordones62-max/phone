@@ -18,6 +18,7 @@ trait ProfileValidationRules
     {
         return [
             'name' => $this->nameRules(),
+            'username' => $this->usernameRules($userId),
             'email' => $this->emailRules($userId),
         ];
     }
@@ -30,6 +31,17 @@ trait ProfileValidationRules
     protected function nameRules(): array
     {
         return ['required', 'string', 'max:255'];
+    }
+
+    /**
+     * @return array<int, Unique|ValidationRule|array<mixed>|string>
+     */
+    protected function usernameRules(?int $userId = null): array
+    {
+        return [
+            'required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9._-]+$/',
+            $userId === null ? Rule::unique(User::class, 'username') : Rule::unique(User::class, 'username')->ignore($userId),
+        ];
     }
 
     /**

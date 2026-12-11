@@ -1,21 +1,27 @@
 <?php
 
+use App\Actions\Teams\CreateTeam;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
 function registrationTestUser(string $role, string $email): User
 {
-    return User::query()->create([
+    $user = User::query()->create([
         'name' => 'PhoneTech '.$role,
         'email' => $email,
         'password' => 'InitialPhoneTech2026!',
         'role' => $role,
         'active' => true,
     ]);
+    app(CreateTeam::class)->handle($user, $user->name."'s Team", isPersonal: true);
+
+    $user->forceFill(['recovery_code_hash' => Hash::make('TESTRECOVERYCODE12')])->save();
+
+    return $user;
 }
 
 test('guests can open the login and registration pages', function () {
-    $this->get('/login')->assertOk()->assertViewIs('login');
+    $this->get('/login')->assertOk()->assertInertia(fn ($page) => $page->component('auth/login'));
     $this->get('/register')->assertOk()->assertViewIs('register')->assertSee('Confirmar senha');
 });
 
@@ -39,7 +45,7 @@ test('public registration creates an inactive attendant regardless of submitted 
         ->and(Hash::check($password, $pendingUser->password))->toBeTrue();
 
     $this->assertGuest();
-    $this->get('/login')->assertSee('após a aprovação de um administrador');
+    $this->get('/login')->assertInertia(fn ($page) => $page->component('auth/login')->where('status', fn ($status) => str_starts_with($status, 'Conta criada.')));
 });
 
 test('public registration rejects duplicate email and mismatched password', function () {
@@ -62,6 +68,28 @@ test('public registration rejects duplicate email and mismatched password', func
     $this->assertDatabaseMissing('users', ['email' => 'new@example.com']);
 });
 
+test('public registration normalizes usernames and rejects a duplicate username', function () {
+    registrationTestUser('atendente', 'named@example.com');
+
+    $this->post('/register', [
+        'name' => 'Novo funcionário',
+        'username' => ' NAMED ',
+        'email' => 'new-named@example.com',
+        'password' => 'PhoneTech2026!Strong',
+        'password_confirmation' => 'PhoneTech2026!Strong',
+    ])->assertSessionHasErrors('username');
+
+    $this->post('/register', [
+        'name' => 'Novo funcionário',
+        'username' => 'new.named_1',
+        'email' => 'new-named@example.com',
+        'password' => 'PhoneTech2026!Strong',
+        'password_confirmation' => 'PhoneTech2026!Strong',
+    ])->assertRedirect(route('login'));
+
+    expect(User::query()->where('email', 'new-named@example.com')->value('username'))->toBe('new.named_1');
+});
+
 test('administrator approval activates an account that can then log in and out', function () {
     $admin = registrationTestUser('admin', 'admin@example.com');
 
@@ -77,7 +105,7 @@ test('administrator approval activates an account that can then log in and out',
     $this->post(route('login.store'), [
         'email' => $pendingUser->email,
         'password' => 'PhoneTech2026!Strong',
-    ])->assertSessionHasErrors('email');
+    ])->assertSessionHasErrors('identity');
     $this->assertGuest();
 
     $this->actingAs($admin)->put('/users/'.$pendingUser->id, [

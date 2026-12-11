@@ -28,6 +28,7 @@ class UserFactory extends Factory
     {
         return [
             'name' => fake()->name(),
+            'username' => fake()->unique()->regexify('[a-z]{8}'),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
@@ -46,6 +47,10 @@ class UserFactory extends Factory
     public function configure(): static
     {
         return $this->afterCreating(function ($user) {
+            if (! $user->recovery_code_hash) {
+                $user->forceFill(['recovery_code_hash' => Hash::make('TESTRECOVERYCODE12')])->save();
+            }
+
             $team = Team::factory()->personal()->create([
                 'name' => $user->name."'s Team",
             ]);

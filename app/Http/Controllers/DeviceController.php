@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\Device;
+use Illuminate\Validation\Rule;
 
 class DeviceController extends CrudController
 {
@@ -22,12 +23,12 @@ class DeviceController extends CrudController
     protected function fields(?int $id): array
     {
         return [
-            'client_id' => ['Cliente', 'select', 'required|exists:clients,id', Client::pluck('name', 'id')],
+            'client_id' => ['Cliente', 'select', ['required', Rule::exists('clients', 'id')->where('team_id', $this->currentTeamId())], Client::query()->where('team_id', $this->currentTeamId())->orderBy('name')->pluck('name', 'id')],
             'category' => ['Categoria', 'text', 'required|string|max:255'],
             'brand' => ['Marca', 'text', 'required|string|max:255'],
             'model' => ['Modelo', 'text', 'required|string|max:255'],
-            'imei1' => ['IMEI 1', 'text', 'nullable|digits:15'],
-            'imei2' => ['IMEI 2', 'text', 'nullable|digits:15'],
+            'imei1' => ['IMEI 1', 'text', ['nullable', 'digits:15', Rule::unique('devices', 'imei1')->where('team_id', $this->currentTeamId())->ignore($id)]],
+            'imei2' => ['IMEI 2', 'text', ['nullable', 'digits:15', Rule::unique('devices', 'imei2')->where('team_id', $this->currentTeamId())->ignore($id)]],
             'serial_number' => ['Nº de série', 'text', 'nullable|string|max:255'],
             'color' => ['Cor', 'text', 'nullable|string|max:255'],
             'storage' => ['Armazenamento', 'text', 'nullable|string|max:255'],

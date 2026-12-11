@@ -13,8 +13,16 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::redirect('settings', '/settings/profile');
 
+    Route::get('settings/recovery-code', [ProfileController::class, 'createRecoveryCode'])->name('recovery-code.edit');
+    Route::post('settings/recovery-code', [ProfileController::class, 'storeRecoveryCode'])
+        ->middleware('throttle:6,1')
+        ->name('recovery-code.store');
+
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::get('settings/profile/avatar', [ProfileController::class, 'avatar'])->name('profile.avatar');
+    Route::post('settings/profile/avatar', [ProfileController::class, 'uploadAvatar'])->name('profile.avatar.upload');
+    Route::delete('settings/profile/avatar', [ProfileController::class, 'removeAvatar'])->name('profile.avatar.remove');
 });
 
 Route::middleware(['auth', 'verified', EnsureUserIsActive::class])->group(function () {

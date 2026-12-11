@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 
 @import 'tw-animate-css';
+@import './phonetech.css';
 
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
@@ -9,7 +10,7 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+        Inter, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 
@@ -140,4 +141,37 @@
     body {
         @apply bg-background text-foreground;
     }
+}
+
+:root,
+.dark {
+    color-scheme: dark;
+    --background: #070d19;
+    --foreground: #e9eef8;
+    --card: #0f1a2e;
+    --card-foreground: #e9eef8;
+    --popover: #0e182b;
+    --popover-foreground: #e9eef8;
+    --primary: #1677ff;
+    --primary-foreground: #fff;
+    --secondary: #12203a;
+    --secondary-foreground: #dbe8fb;
+    --muted: #101b2e;
+    --muted-foreground: #8ea3c4;
+    --accent: #13213a;
+    --accent-foreground: #fff;
+    --destructive: #e11d48;
+    --destructive-foreground: #fff1f2;
+    --border: #1e3050;
+    --input: #223656;
+    --ring: #1677ff;
+    --radius: 1rem;
+    --sidebar: #08111f;
+    --sidebar-foreground: #a9bad4;
+    --sidebar-primary: #1677ff;
+    --sidebar-primary-foreground: #fff;
+    --sidebar-accent: #13213a;
+    --sidebar-accent-foreground: #fff;
+    --sidebar-border: #16243d;
+    --sidebar-ring: #1677ff;
 }

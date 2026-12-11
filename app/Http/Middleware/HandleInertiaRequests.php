@@ -40,6 +40,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'translations' => fn () => json_decode((string) file_get_contents(lang_path(app()->getLocale().'.json')), true) ?: [],
             'auth' => [
                 'user' => $user,
             ],

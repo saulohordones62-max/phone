@@ -1,47 +1,50 @@
 import { Link, usePage } from '@inertiajs/react';
-import { BookOpen, FolderGit2, LayoutGrid } from 'lucide-react';
+import {
+    BookOpenText,
+    ClipboardList,
+    Package,
+    Smartphone,
+    UsersRound,
+    WalletCards,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
-import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import { TeamSwitcher } from '@/components/team-switcher';
+import { useTranslations } from '@/hooks/use-translations';
 import {
     Sidebar,
     SidebarContent,
-    SidebarFooter,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { dashboard } from '@/routes';
+import { index as clientsIndex } from '@/routes/clients';
+import { index as devicesIndex } from '@/routes/devices';
+import { index as docsIndex } from '@/routes/docs';
+import { index as financeIndex } from '@/routes/finance';
+import { index as ordersIndex } from '@/routes/orders';
+import { index as productsIndex } from '@/routes/products';
+import { index as usersIndex } from '@/routes/users';
 import type { NavItem } from '@/types';
 
 export function AppSidebar() {
-    const page = usePage();
-    const dashboardUrl = page.props.currentTeam
-        ? dashboard(page.props.currentTeam.slug)
-        : '/';
-
+    const { auth } = usePage().props;
+    const t = useTranslations();
+    const isAdministrator = ['admin', 'proprietario'].includes(auth.user.role);
     const mainNavItems: NavItem[] = [
-        {
-            title: 'Dashboard',
-            href: dashboardUrl,
-            icon: LayoutGrid,
-        },
-    ];
-
-    const footerNavItems: NavItem[] = [
-        {
-            title: 'Repository',
-            href: 'https://github.com/laravel/react-starter-kit',
-            icon: FolderGit2,
-        },
-        {
-            title: 'Documentation',
-            href: 'https://laravel.com/docs/starter-kits#react',
-            icon: BookOpen,
-        },
+        { title: t('Clients'), href: clientsIndex(), icon: UsersRound },
+        { title: t('Devices'), href: devicesIndex(), icon: Smartphone },
+        { title: t('Service orders'), href: ordersIndex(), icon: ClipboardList },
+        { title: t('Inventory'), href: productsIndex(), icon: Package },
+        ...(isAdministrator
+            ? [{ title: t('Finance'), href: financeIndex(), icon: WalletCards }]
+            : []),
+        { title: t('Technical library'), href: docsIndex(), icon: BookOpenText },
+        ...(isAdministrator
+            ? [{ title: t('Users'), href: usersIndex(), icon: UsersRound }]
+            : []),
     ];
 
     return (
@@ -50,7 +53,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
-                            <Link href={dashboardUrl} prefetch>
+                            <Link href={ordersIndex()} prefetch>
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>
@@ -62,15 +65,12 @@ export function AppSidebar() {
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarHeader>
-
             <SidebarContent>
                 <NavMain items={mainNavItems} />
             </SidebarContent>
-
-            <SidebarFooter>
-                <NavFooter items={footerNavItems} className="mt-auto" />
+            <div className="mt-auto p-2">
                 <NavUser />
-            </SidebarFooter>
+            </div>
         </Sidebar>
     );
 }

@@ -15,6 +15,7 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             currentTeam: Team | null;
             teams: Team[];
+            translations: Record<string, string>;
             [key: string]: unknown;
         };
     }

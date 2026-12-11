@@ -8,13 +8,13 @@ use Laravel\Passkeys\Contracts\PasskeyLoginResponse;
 test('login screen can be rendered', function () {
     $response = $this->get(route('login'));
 
-    $response->assertOk()->assertViewIs('login');
+    $response->assertOk()->assertInertia(fn ($page) => $page->component('auth/login'));
 });
 
 test('login screen remains available with an invitation query parameter', function () {
     $response = $this->get(route('login', ['invitation' => 'invitation-code']));
 
-    $response->assertOk()->assertViewIs('login');
+    $response->assertOk()->assertInertia(fn ($page) => $page->component('auth/login'));
 });
 
 test('users can authenticate using the login screen', function () {
@@ -29,18 +29,19 @@ test('users can authenticate using the login screen', function () {
     $response->assertRedirect('/orders');
 });
 
-test('passkey login response redirects to the current team dashboard', function () {
+test('passkey login response sends users to orders instead of the old dashboard', function () {
     $user = User::factory()->create();
 
     $request = Request::create(route('login', absolute: false), 'GET', server: [
         'HTTP_ACCEPT' => 'application/json',
     ]);
     $request->setLaravelSession($this->app['session.store']);
+    $request->session()->put('url.intended', '/dashboard');
     $request->setUserResolver(fn () => $user);
 
     $jsonResponse = app(PasskeyLoginResponse::class)->toResponse($request);
 
-    expect($jsonResponse->getData()->redirect)->toBe(route('dashboard', ['current_team' => $user->personalTeam()->slug]));
+    expect($jsonResponse->getData()->redirect)->toBe(route('orders.index'));
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function () {
@@ -100,5 +101,5 @@ test('users are rate limited', function () {
         'password' => 'wrong-password',
     ]);
 
-    $response->assertSessionHasErrors('email');
+    $response->assertSessionHasErrors('identity');
 });
