@@ -25,8 +25,10 @@
         'aguardando_aprovacao' => 'waiting',
         'em_analise' => 'progress',
         'em_manutencao' => 'progress',
+        'em_teste' => 'progress',
         'aguardando_peca' => 'parts',
         'concluido' => 'done',
+        'pronto_para_retirada' => 'done',
         'entregue' => 'done',
         'cancelado' => 'canceled',
     ];

@@ -24,6 +24,8 @@ abstract class CrudController extends Controller
 
     protected string $indexView = 'crud.index';
 
+    protected string $formView = 'crud.form';
+
     protected array $search = [];
 
     protected array $columns = [];
@@ -115,12 +117,22 @@ abstract class CrudController extends Controller
         return [];
     }
 
-    private function form(Model $item): View
+    protected function form(Model $item): View
     {
-        return view('crud.form', ['item' => $item, 'fields' => $this->fields($item->id), 'route' => $this->route, 'title' => $this->title]);
+        return view($this->formView, array_merge([
+            'item' => $item,
+            'fields' => $this->fields($item->id),
+            'route' => $this->route,
+            'title' => $this->title,
+        ], $this->formData($item)));
     }
 
-    private function data(Request $request, ?int $id): array
+    protected function formData(Model $item): array
+    {
+        return [];
+    }
+
+    protected function data(Request $request, ?int $id): array
     {
         $fields = $this->fields($id);
         $data = $request->validate(array_map(fn (array $field): mixed => $field[2], $fields));

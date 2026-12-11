@@ -29,7 +29,7 @@ class ServiceOrder extends Model
 
     public function statusHistories(): HasMany
     {
-        return $this->hasMany(ServiceOrderStatusHistory::class)->latest();
+        return $this->hasMany(ServiceOrderStatusHistory::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function financialEntries(): HasMany
@@ -70,7 +70,8 @@ class ServiceOrder extends Model
                     'aguardando_peca' => ['em_manutencao', 'cancelado'],
                     'em_manutencao' => ['em_analise', 'em_teste', 'cancelado'],
                     'em_teste' => ['concluido', 'em_manutencao', 'cancelado'],
-                    'concluido' => ['entregue', 'em_manutencao'],
+                    'concluido' => ['pronto_para_retirada', 'entregue', 'em_manutencao'],
+                    'pronto_para_retirada' => ['entregue', 'em_manutencao'],
                     'entregue' => [],
                     'cancelado' => [],
                 ];

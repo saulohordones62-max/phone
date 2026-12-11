@@ -11,6 +11,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { replaceTeamSlugInPath } from '@/lib/team-navigation';
 import { switchMethod } from '@/routes/teams';
 import { useTranslations } from '@/hooks/use-translations';
 import type { Team } from '@/types';
@@ -37,11 +38,14 @@ export function TeamSwitcher({ inHeader = false }: TeamSwitcherProps) {
                     return;
                 }
 
-                const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-                const segment = `/${previousTeamSlug}`;
+                const nextPath = replaceTeamSlugInPath(
+                    window.location.pathname,
+                    previousTeamSlug,
+                    team.slug,
+                );
 
-                if (currentUrl.includes(segment)) {
-                    router.visit(currentUrl.replace(segment, `/${team.slug}`), {
+                if (nextPath !== null) {
+                    router.visit(`${nextPath}${window.location.search}${window.location.hash}`, {
                         replace: true,
                     });
 

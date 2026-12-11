@@ -10,7 +10,9 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class OrderController extends CrudController
@@ -51,13 +53,14 @@ class OrderController extends CrudController
     private function statuses(): array
     {
         return [
-            'aguardando_avaliacao' => 'Recebido',
-            'em_analise' => 'Em diagnóstico',
-            'aguardando_aprovacao' => 'Aguardando aprovação',
+            'aguardando_avaliacao' => 'Aguardando avaliação',
+            'em_analise' => 'Em análise',
+            'aguardando_aprovacao' => 'Aguardando aprovação do cliente',
             'aguardando_peca' => 'Aguardando peça',
             'em_manutencao' => 'Em reparo',
             'em_teste' => 'Em testes',
-            'concluido' => 'Concluído',
+            'concluido' => 'Serviço finalizado',
+            'pronto_para_retirada' => 'Pronto para retirada',
             'entregue' => 'Entregue',
             'cancelado' => 'Cancelado',
         ];
@@ -101,8 +104,8 @@ class OrderController extends CrudController
             ->selectRaw('COUNT(*) as total')
             ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as in_progress', ['em_analise', 'em_manutencao'])
             ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END) as awaiting', ['aguardando_avaliacao', 'aguardando_aprovacao', 'aguardando_peca'])
-            ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END) as completed', ['em_teste', 'concluido', 'entregue'])
-            ->selectRaw('COALESCE(SUM(CASE WHEN status IN (?, ?) THEN total ELSE 0 END), 0) as revenue', ['concluido', 'entregue'])
+            ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?, ?) THEN 1 ELSE 0 END) as completed', ['em_teste', 'concluido', 'pronto_para_retirada', 'entregue'])
+            ->selectRaw('COALESCE(SUM(CASE WHEN status IN (?, ?, ?) THEN total ELSE 0 END), 0) as revenue', ['concluido', 'pronto_para_retirada', 'entregue'])
             ->first();
 
         return [
@@ -130,6 +133,46 @@ class OrderController extends CrudController
             'statusOptions' => $this->statuses(),
             'canViewFinancials' => auth()->user()->allowed('finance', 'view'),
         ]);
+    }
+
+    public function updateStatus(Request $request, int $id): RedirectResponse
+    {
+        $this->can('edit');
+        $order = $this->scopedQuery()->findOrFail($id);
+        Gate::authorize('update', $order);
+
+        $data = $request->validate([
+            'status' => ['required', Rule::in(array_keys($this->statuses())), Rule::notIn([$order->status])],
+            'status_comment' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'status.not_in' => 'Selecione uma etapa diferente da atual.',
+        ]);
+
+        DB::transaction(function () use ($id, $data): void {
+            $order = $this->scopedQuery()->lockForUpdate()->findOrFail($id);
+            Gate::authorize('update', $order);
+            $order->status = $data['status'];
+            $order->status_comment = $data['status_comment'] ?? null;
+            $order->updated_by = auth()->id();
+            $order->save();
+
+            if (Schema::hasTable('activity_logs')) {
+                DB::table('activity_logs')->insert([
+                    'user_id' => auth()->id(),
+                    'team_id' => $order->team_id,
+                    'action' => 'updated',
+                    'module' => 'orders',
+                    'record_type' => ServiceOrder::class,
+                    'record_id' => $order->getKey(),
+                    'ip' => request()->ip(),
+                    'details' => json_encode(['status' => $order->status], JSON_THROW_ON_ERROR),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        });
+
+        return back()->with('ok', 'Andamento da ordem atualizado.');
     }
 
     public function print(int $id): View

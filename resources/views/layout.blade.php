@@ -39,10 +39,16 @@
             ],
         ],
         [
+            'key' => 'knowledge',
+            'label' => 'Conhecimento',
+            'items' => [
+                ['route' => 'docs.index', 'module' => 'docs', 'label' => 'Biblioteca técnica', 'icon' => 'book'],
+            ],
+        ],
+        [
             'key' => 'management',
             'label' => 'Gestão',
             'items' => [
-                ['route' => 'docs.index', 'module' => 'docs', 'label' => 'Biblioteca técnica', 'icon' => 'book'],
                 ['route' => 'users.index', 'module' => 'users', 'label' => 'Usuários', 'icon' => 'users'],
                 ['route' => 'teams.index', 'label' => 'Equipes', 'icon' => 'teams', 'requires_verified' => true],
                 ['route' => 'teams.edit', 'params' => ['team' => $currentTeam?->slug], 'active' => ['teams.edit', 'teams.update'], 'label' => 'Permissões', 'icon' => 'permissions', 'requires_verified' => true, 'requires_team' => true],

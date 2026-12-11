@@ -219,3 +219,76 @@ test('the orders homepage only lists records from the current team', function ()
         ->assertSee('ORDER-FIRST-TEAM')
         ->assertDontSee('ORDER-SECOND-TEAM');
 });
+
+test('updating the order status records the employee, timestamp and comment in its timeline', function () {
+    $admin = orderCrudAdmin();
+    $client = orderCrudClient();
+    $device = orderCrudDevice($client);
+    $order = orderCrudRecord($client, $device, ['status' => 'aguardando_avaliacao']);
+
+    $response = $this->actingAs($admin)
+        ->from(route('orders.show', $order))
+        ->patch(route('orders.status.update', $order), [
+            'status' => 'em_analise',
+            'status_comment' => 'Técnico iniciou o diagnóstico.',
+        ]);
+
+    $response->assertRedirect(route('orders.show', $order));
+    $this->assertDatabaseHas('service_orders', [
+        'id' => $order->id,
+        'status' => 'em_analise',
+        'updated_by' => $admin->id,
+    ]);
+    $this->assertDatabaseHas('service_order_status_histories', [
+        'service_order_id' => $order->id,
+        'team_id' => $admin->current_team_id,
+        'from_status' => 'aguardando_avaliacao',
+        'to_status' => 'em_analise',
+        'user_id' => $admin->id,
+        'comment' => 'Técnico iniciou o diagnóstico.',
+    ]);
+    expect($order->statusHistories()->count())->toBe(2);
+
+    $this->get(route('orders.show', $order))
+        ->assertOk()
+        ->assertSee('Histórico do reparo')
+        ->assertSee('Aguardando avaliação')
+        ->assertSee('Em análise')
+        ->assertSee('Técnico iniciou o diagnóstico.')
+        ->assertSee($admin->name);
+});
+
+test('invalid order status transitions leave the order and its history unchanged', function () {
+    $admin = orderCrudAdmin();
+    $client = orderCrudClient();
+    $device = orderCrudDevice($client);
+    $order = orderCrudRecord($client, $device, ['status' => 'aguardando_avaliacao']);
+
+    $this->actingAs($admin)
+        ->from(route('orders.show', $order))
+        ->patch(route('orders.status.update', $order), ['status' => 'em_manutencao'])
+        ->assertRedirect(route('orders.show', $order))
+        ->assertSessionHasErrors('status');
+
+    $this->assertDatabaseHas('service_orders', ['id' => $order->id, 'status' => 'aguardando_avaliacao']);
+    expect($order->statusHistories()->count())->toBe(1);
+});
+
+test('an order status endpoint hides records belonging to another team', function () {
+    $firstAdmin = orderCrudAdmin();
+    $secondAdmin = orderCrudAdmin();
+    $client = orderCrudClient();
+    $client->forceFill(['team_id' => $secondAdmin->current_team_id])->save();
+    $device = orderCrudDevice($client);
+    $device->forceFill(['team_id' => $secondAdmin->current_team_id])->save();
+    $order = orderCrudRecord($client, $device, [
+        'team_id' => $secondAdmin->current_team_id,
+        'status' => 'aguardando_avaliacao',
+    ]);
+
+    $this->actingAs($firstAdmin)
+        ->patch(route('orders.status.update', $order), ['status' => 'em_analise'])
+        ->assertNotFound();
+
+    $this->assertDatabaseHas('service_orders', ['id' => $order->id, 'status' => 'aguardando_avaliacao']);
+});

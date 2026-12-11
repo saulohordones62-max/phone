@@ -8,6 +8,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DocController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PasswordRecoveryController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RememberedAccountController;
 use App\Http\Controllers\UserController;
@@ -21,6 +22,13 @@ Route::middleware('guest')->group(function () {
     Route::post('register', [AuthController::class, 'register'])->name('register.store');
     Route::get('recover-account', [AuthController::class, 'showRecoveryForm'])->name('recovery.create');
     Route::post('recover-account', [AuthController::class, 'recoverAccount'])->name('recovery.store');
+    Route::get('forgot-password', [PasswordRecoveryController::class, 'requestForm'])->name('password.request');
+    Route::post('forgot-password', [PasswordRecoveryController::class, 'sendCode'])->middleware('throttle:10,1')->name('password.email');
+    Route::get('verify-password-code', [PasswordRecoveryController::class, 'verificationForm'])->name('password.code');
+    Route::post('verify-password-code', [PasswordRecoveryController::class, 'verifyCode'])->middleware('throttle:20,1')->name('password.code.verify');
+    Route::post('forgot-password/resend', [PasswordRecoveryController::class, 'resendCode'])->middleware('throttle:10,1')->name('password.code.resend');
+    Route::get('reset-password', [PasswordRecoveryController::class, 'resetForm'])->name('password.reset');
+    Route::post('reset-password', [PasswordRecoveryController::class, 'resetPassword'])->name('password.update');
 });
 
 Route::get('remembered-accounts', [RememberedAccountController::class, 'index'])
@@ -39,6 +47,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('products/{id}/stock', [ProductController::class, 'stockForm'])->whereNumber('id')->name('products.stock');
     Route::post('products/{id}/stock', [ProductController::class, 'moveStock'])->whereNumber('id')->name('products.stock.store');
     Route::get('orders/{id}/print', [OrderController::class, 'print'])->whereNumber('id')->name('orders.print');
+    Route::patch('orders/{id}/status', [OrderController::class, 'updateStatus'])->whereNumber('id')->name('orders.status.update');
     Route::get('users/{id}/activity', [UserController::class, 'activity'])->name('users.activity');
     Route::get('orders/{id}', [OrderController::class, 'show'])->whereNumber('id')->name('orders.show');
 });

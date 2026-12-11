@@ -18,8 +18,9 @@ test('the PhoneTech sidebar shows navigation groups and existing destinations in
             'Operação',
             'Estoque e produtos',
             'Financeiro',
-            'Gestão',
+            'Conhecimento',
             'Biblioteca técnica',
+            'Gestão',
             'Usuários',
             'Equipes',
             'Permissões',
@@ -27,6 +28,7 @@ test('the PhoneTech sidebar shows navigation groups and existing destinations in
             'Configurações',
         ])
         ->assertSee('data-nav-group="overview"', escape: false)
+        ->assertSee('aria-controls="nav-group-knowledge"', escape: false)
         ->assertSee('aria-controls="nav-group-management"', escape: false)
         ->assertSee('aria-current="page"', escape: false)
         ->assertSee('aria-label="Abrir menu"', escape: false);

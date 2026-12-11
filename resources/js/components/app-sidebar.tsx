@@ -58,7 +58,11 @@ export function AppSidebar() {
             items: [
                 { title: t('Clients'), href: clientsIndex(), icon: UsersRound },
                 { title: t('Devices'), href: devicesIndex(), icon: Smartphone },
-                { title: t('Service orders'), href: ordersIndex(), icon: ClipboardList },
+                {
+                    title: t('Service orders'),
+                    href: ordersIndex(),
+                    icon: ClipboardList,
+                },
             ],
         },
         {
@@ -67,21 +71,47 @@ export function AppSidebar() {
             items: [
                 { title: t('Inventory'), href: productsIndex(), icon: Package },
                 ...(isAdministrator
-                    ? [{ title: t('Finance'), href: financeIndex(), icon: WalletCards }]
+                    ? [
+                          {
+                              title: t('Finance'),
+                              href: financeIndex(),
+                              icon: WalletCards,
+                          },
+                      ]
                     : []),
+            ],
+        },
+        {
+            id: 'knowledge',
+            title: 'CONHECIMENTO',
+            items: [
+                {
+                    title: t('Technical library'),
+                    href: docsIndex(),
+                    icon: BookOpenText,
+                },
             ],
         },
         {
             id: 'management',
             title: 'GESTÃO',
             items: [
-                { title: t('Technical library'), href: docsIndex(), icon: BookOpenText },
                 ...(isAdministrator
-                    ? [{ title: t('Users'), href: usersIndex(), icon: UsersRound }]
+                    ? [
+                          {
+                              title: t('Users'),
+                              href: usersIndex(),
+                              icon: UsersRound,
+                          },
+                      ]
                     : []),
                 ...(canManageTeams && currentTeam
                     ? [
-                          { title: 'Equipes', href: teamsIndex(), icon: UsersRound },
+                          {
+                              title: 'Equipes',
+                              href: teamsIndex(),
+                              icon: UsersRound,
+                          },
                           {
                               title: 'Permissões',
                               href: teamEdit(currentTeam.slug),
@@ -95,7 +125,11 @@ export function AppSidebar() {
             id: 'system',
             title: 'SISTEMA',
             items: [
-                { title: 'Configurações', href: profileEdit(), icon: Settings2 },
+                {
+                    title: 'Configurações',
+                    href: profileEdit(),
+                    icon: Settings2,
+                },
             ],
         },
     ];

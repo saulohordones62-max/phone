@@ -147,6 +147,127 @@ test('dashboard indicators use records from the active team and hide restricted 
         );
 });
 
+test('dashboard activity trend uses recent records from modules allowed to the user', function () {
+    $user = User::factory()->create(['role' => 'atendente']);
+    $lastMonth = now()->subMonth()->startOfMonth()->addDays(3);
+
+    foreach (['clients', 'clients', 'finance'] as $module) {
+        DB::table('activity_logs')->insert([
+            'user_id' => $user->getKey(),
+            'team_id' => $user->current_team_id,
+            'action' => 'created',
+            'module' => $module,
+            'created_at' => $lastMonth,
+            'updated_at' => $lastMonth,
+        ]);
+    }
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('dashboard')
+            ->has('activityTrend', 12)
+            ->where('activityTrend.10.total', 2)
+            ->where('activityTrend.11.total', 0),
+        );
+});
+
+test('dashboard service performance counts completed services by team and selected period', function () {
+    $administrator = User::factory()->create(['role' => 'admin']);
+    $otherAdministrator = User::factory()->create(['role' => 'admin']);
+    $createAssets = function (int $teamId): array {
+        $clientId = DB::table('clients')->insertGetId([
+            'team_id' => $teamId,
+            'name' => 'Service dashboard customer '.$teamId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $deviceId = DB::table('devices')->insertGetId([
+            'team_id' => $teamId,
+            'client_id' => $clientId,
+            'category' => 'Celular',
+            'brand' => 'PhoneTech',
+            'model' => 'Test device',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return [$clientId, $deviceId];
+    };
+    $createServiceOrder = function (int $teamId, array $assets, string $service, string $status, $completedAt): void {
+        DB::table('service_orders')->insert([
+            'team_id' => $teamId,
+            'client_id' => $assets[0],
+            'device_id' => $assets[1],
+            'reported_defect' => 'Service dashboard report',
+            'requested_service' => $service,
+            'status' => $status,
+            'completed_at' => $completedAt,
+            'created_at' => $completedAt,
+            'updated_at' => $completedAt,
+        ]);
+    };
+    $ownAssets = $createAssets($administrator->current_team_id);
+    $otherAssets = $createAssets($otherAdministrator->current_team_id);
+    $createServiceOrder($administrator->current_team_id, $ownAssets, 'Troca de tela', 'concluido', now());
+    $createServiceOrder($administrator->current_team_id, $ownAssets, 'Troca de tela', 'entregue', now()->subDays(20));
+    $createServiceOrder($administrator->current_team_id, $ownAssets, 'Troca de bateria', 'pronto_para_retirada', now()->subDays(5));
+    $createServiceOrder($administrator->current_team_id, $ownAssets, 'Limpeza interna', 'concluido', now()->subMonths(6));
+    $createServiceOrder($administrator->current_team_id, $ownAssets, 'Serviço cancelado', 'cancelado', now());
+    $createServiceOrder($administrator->current_team_id, $ownAssets, 'Serviço ainda em reparo', 'em_manutencao', now());
+    $createServiceOrder($administrator->current_team_id, $ownAssets, '   ', 'entregue', now());
+    $createServiceOrder($otherAdministrator->current_team_id, $otherAssets, 'Troca de tela', 'entregue', now());
+
+    $this->actingAs($administrator)
+        ->get(route('dashboard', ['service_period' => 'today']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('servicePerformance.total', 1)
+            ->where('servicePerformance.items.0.name', 'Troca de tela')
+            ->where('servicePerformance.items.0.quantity', 1)
+            ->where('servicePerformance.items.0.percentage', 100)
+            ->where('serviceFilter.period', 'today'),
+        );
+
+    $this->get(route('dashboard', ['service_period' => 'last_7_days']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('servicePerformance.total', 2)
+            ->where('servicePerformance.items.0.name', 'Troca de bateria')
+            ->where('servicePerformance.items.0.percentage', 50),
+        );
+
+    $this->get(route('dashboard', ['service_period' => 'last_30_days']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('servicePerformance.total', 3)
+            ->where('servicePerformance.items.0.name', 'Troca de tela')
+            ->where('servicePerformance.items.0.quantity', 2)
+            ->where('servicePerformance.items.0.percentage', 66.7),
+        );
+
+    $this->get(route('dashboard', ['service_period' => 'last_12_months']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('servicePerformance.total', 4)
+            ->has('servicePerformance.items', 3),
+        );
+
+    $this->get(route('dashboard', [
+        'service_period' => 'custom',
+        'service_from' => now()->subDays(6)->toDateString(),
+        'service_to' => now()->toDateString(),
+    ]))->assertInertia(fn (Assert $page) => $page
+        ->where('servicePerformance.total', 2)
+        ->where('serviceFilter.period', 'custom'),
+    );
+});
+
+test('dashboard requires a valid range for the custom service period', function () {
+    $administrator = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($administrator)
+        ->get(route('dashboard', ['service_period' => 'custom']))
+        ->assertRedirect()
+        ->assertSessionHasErrors(['service_from', 'service_to']);
+});
+
 test('administrators see finance and active-user indicators for their team', function () {
     $administrator = User::factory()->create(['role' => 'admin']);
     $coworker = User::factory()->create(['role' => 'atendente']);

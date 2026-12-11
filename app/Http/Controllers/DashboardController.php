@@ -6,6 +6,7 @@ use App\Http\Requests\UpdateDashboardPreferencesRequest;
 use App\Models\Client;
 use App\Models\Device;
 use App\Models\Product;
+use App\Models\ServiceOrder;
 use App\Models\TeamInvitation;
 use App\Models\TechnicalDoc;
 use App\Models\User;
@@ -14,6 +15,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -77,6 +79,9 @@ class DashboardController extends Controller
         if (in_array('devices', $navigationModules, true)) {
             $stats['devices'] = Device::query()->where('team_id', $team->getKey())->count();
         }
+        if ($user->allowed('orders', 'view')) {
+            $stats['orders'] = ServiceOrder::query()->where('team_id', $team->getKey())->count();
+        }
         if (in_array('products', $navigationModules, true)) {
             $products = Product::query()->where('team_id', $team->getKey());
             $stats['products'] = (clone $products)->count();
@@ -94,6 +99,85 @@ class DashboardController extends Controller
                 ->whereHas('teams', fn ($query) => $query->where('teams.id', $team->getKey()))
                 ->count();
         }
+
+        $servicePerformance = null;
+        $serviceFilter = null;
+        if ($user->allowed('orders', 'view')) {
+            $serviceFilters = $request->validate([
+                'service_period' => ['nullable', Rule::in(['today', 'last_7_days', 'last_30_days', 'last_12_months', 'custom'])],
+                'service_from' => ['required_if:service_period,custom', 'nullable', 'date'],
+                'service_to' => ['required_if:service_period,custom', 'nullable', 'date', 'after_or_equal:service_from'],
+            ]);
+            $servicePeriod = $serviceFilters['service_period'] ?? 'last_30_days';
+            $serviceFrom = match ($servicePeriod) {
+                'today' => $now->copy()->startOfDay(),
+                'last_7_days' => $now->copy()->subDays(6)->startOfDay(),
+                'last_12_months' => $now->copy()->subMonths(12)->startOfDay(),
+                'custom' => Carbon::parse($serviceFilters['service_from'])->startOfDay(),
+                default => $now->copy()->subDays(29)->startOfDay(),
+            };
+            $serviceTo = $servicePeriod === 'custom'
+                ? Carbon::parse($serviceFilters['service_to'])->endOfDay()
+                : $now->copy()->endOfDay();
+
+            $performedServicesQuery = ServiceOrder::query()
+                ->where('team_id', $team->getKey())
+                ->whereIn('status', ['concluido', 'pronto_para_retirada', 'entregue'])
+                ->whereNotNull('completed_at')
+                ->whereBetween('completed_at', [$serviceFrom, $serviceTo])
+                ->whereNotNull('requested_service')
+                ->whereRaw("TRIM(requested_service) <> ''");
+            $performedServicesTotal = (clone $performedServicesQuery)->count();
+            $serviceRows = (clone $performedServicesQuery)
+                ->selectRaw('TRIM(requested_service) as service_name, COUNT(*) as quantity')
+                ->groupByRaw('TRIM(requested_service)')
+                ->orderByDesc('quantity')
+                ->orderBy('service_name')
+                ->limit(8)
+                ->get();
+
+            $servicePerformance = [
+                'total' => $performedServicesTotal,
+                'items' => $serviceRows->map(fn (object $service): array => [
+                    'name' => $service->service_name,
+                    'quantity' => (int) $service->quantity,
+                    'percentage' => $performedServicesTotal > 0
+                        ? round(((int) $service->quantity / $performedServicesTotal) * 100, 1)
+                        : 0,
+                ])->all(),
+            ];
+            $serviceFilter = [
+                'period' => $servicePeriod,
+                'from' => $servicePeriod === 'custom' ? $serviceFilters['service_from'] : $serviceFrom->toDateString(),
+                'to' => $servicePeriod === 'custom' ? $serviceFilters['service_to'] : $serviceTo->toDateString(),
+            ];
+        }
+
+        $trendStart = $now->copy()->startOfMonth()->subMonths(11);
+        $monthExpression = DB::connection()->getDriverName() === 'sqlite'
+            ? "strftime('%Y-%m', created_at)"
+            : "DATE_FORMAT(created_at, '%Y-%m')";
+        $activityTrendTotals = DB::table('activity_logs')
+            ->where('team_id', $team->getKey())
+            ->whereIn('module', $activityModules)
+            ->whereBetween('created_at', [$trendStart, $now])
+            ->selectRaw($monthExpression.' as month_key, COUNT(*) as total')
+            ->groupByRaw($monthExpression)
+            ->get()
+            ->keyBy('month_key');
+        $monthNames = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+        $activityTrend = collect(range(0, 11))
+            ->map(function (int $offset) use ($trendStart, $monthNames, $activityTrendTotals): array {
+                $month = $trendStart->copy()->addMonths($offset);
+                $monthKey = $month->format('Y-m');
+
+                return [
+                    'month' => $monthKey,
+                    'label' => $monthNames[$month->month - 1],
+                    'total' => (int) ($activityTrendTotals->get($monthKey)?->total ?? 0),
+                ];
+            })
+            ->all();
 
         $notifications = [];
         if (in_array('products', $navigationModules, true) && $stats['lowStock'] > 0) {
@@ -184,6 +268,9 @@ class DashboardController extends Controller
             'navigationModules' => $navigationModules,
             'createModules' => $createModules,
             'stats' => $stats,
+            'activityTrend' => $activityTrend,
+            'servicePerformance' => $servicePerformance,
+            'serviceFilter' => $serviceFilter,
             'favorites' => $dashboardPreferences['favorites'],
             'preferences' => $dashboardPreferences,
             'notifications' => $notifications,

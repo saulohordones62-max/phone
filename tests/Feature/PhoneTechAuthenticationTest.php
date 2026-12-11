@@ -1,12 +1,12 @@
 <?php
 
 use App\Actions\Teams\CreateTeam;
+use App\Mail\PasswordRecoveryCode;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 function phoneTechUser(array $attributes = []): User
@@ -124,38 +124,36 @@ test('guests can open authentication pages but cannot access the system', functi
     $this->get('/register')->assertOk()->assertViewIs('register');
 });
 
-test('password recovery sends the real Laravel reset notification', function () {
-    Notification::fake();
+test('password recovery sends a six digit PhoneTech verification code', function () {
+    Mail::fake();
+    config([
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'phonetech@example.com',
+        'mail.mailers.smtp.transport' => 'smtp',
+        'mail.mailers.smtp.host' => 'smtp.gmail.com',
+        'mail.mailers.smtp.port' => 587,
+        'mail.mailers.smtp.scheme' => 'smtp',
+        'mail.mailers.smtp.username' => 'phonetech@example.com',
+        'mail.mailers.smtp.password' => 'test-app-password',
+        'mail.mailers.smtp.require_tls' => true,
+    ]);
     $user = phoneTechUser();
 
-    $this->post('/forgot-password', ['email' => $user->email])
-        ->assertRedirect();
+    $this->post(route('password.email'), ['email' => $user->email])
+        ->assertRedirect(route('password.code'));
 
-    Notification::assertSentTo($user, ResetPassword::class);
+    Mail::assertSent(PasswordRecoveryCode::class, fn (PasswordRecoveryCode $mail): bool => $mail->hasTo($user->email) && preg_match('/^\d{6}$/', $mail->code) === 1);
 });
 
-test('a valid reset token changes the stored password', function () {
-    Notification::fake();
+test('password reset is denied before the email code has been verified', function () {
     $user = phoneTechUser();
-    $token = null;
 
-    $this->post('/forgot-password', ['email' => $user->email])->assertRedirect();
-
-    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use (&$token): bool {
-        $token = $notification->token;
-
-        return true;
-    });
-
-    $this->post('/reset-password', [
-        'token' => $token,
-        'email' => $user->email,
+    $this->post(route('password.update'), [
         'password' => 'NewPhoneTech2026!Strong',
         'password_confirmation' => 'NewPhoneTech2026!Strong',
-    ])->assertRedirect(route('login'));
+    ])->assertRedirect(route('password.request'));
 
-    expect(Hash::check('NewPhoneTech2026!Strong', $user->fresh()->password))->toBeTrue()
-        ->and($user->fresh()->recovery_code_hash)->toBeNull();
+    expect(Hash::check('password', $user->fresh()->password))->toBeTrue();
 });
 
 test('the three profiles follow the PhoneTech permission matrix', function () {
