@@ -481,10 +481,10 @@ export default function Dashboard({
                         </div>
                         <div className="flex min-w-0 flex-wrap gap-2 pb-1">
                             {quickActions.length > 0 ? quickActions.map(({ key, createHref, createLabel, icon: Icon }) => (
-                                <Link key={key} href={createHref} className="inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 text-xs font-medium text-foreground/85 outline-none transition-[background-color,border-color,transform] duration-150 hover:border-blue-300/25 hover:bg-blue-400/[0.07] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-blue-400">
+                                <a key={key} href={createHref.url} className="inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 text-xs font-medium text-foreground/85 outline-none transition-[background-color,border-color,transform] duration-150 hover:border-blue-300/25 hover:bg-blue-400/[0.07] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-blue-400">
                                     <Icon className="size-3.5 text-blue-300" aria-hidden="true" />
                                     {createLabel}
-                                </Link>
+                                </a>
                             )) : (
                                 <p className="rounded-lg border border-white/[0.06] px-3 py-2 text-xs text-muted-foreground">Nenhuma ação de cadastro disponível para seu perfil.</p>
                             )}

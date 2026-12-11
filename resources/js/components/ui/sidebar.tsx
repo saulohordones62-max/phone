@@ -251,12 +251,21 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar, isMobile, state } = useSidebar()
+  const { toggleSidebar, isMobile, state, openMobile } = useSidebar()
+  const label = isMobile
+    ? openMobile
+      ? "Fechar menu"
+      : "Abrir menu"
+    : state === "collapsed"
+      ? "Expandir menu"
+      : "Recolher menu"
 
   return (
     <Button
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
+      aria-label={label}
+      title={label}
       variant="ghost"
       size="icon"
       className={cn("h-7 w-7", className)}
@@ -267,7 +276,7 @@ function SidebarTrigger({
       {...props}
     >
       {isMobile || state === "collapsed" ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
-      <span className="sr-only">Toggle sidebar</span>
+      <span className="sr-only">{label}</span>
     </Button>
   )
 }
