@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class ClientController extends CrudController
 {
@@ -21,6 +24,49 @@ class ClientController extends CrudController
     protected array $search = ['name', 'cpf', 'phone', 'email'];
 
     protected array $columns = ['name', 'cpf', 'phone'];
+
+    public function lookupAddressByCep(Request $request): JsonResponse
+    {
+        $this->can('view');
+
+        $validated = $request->validate([
+            'cep' => ['required', 'regex:/^[0-9]{8}$/'],
+        ]);
+
+        try {
+            $response = Http::acceptJson()
+                ->connectTimeout(2)
+                ->timeout(5)
+                ->get('https://viacep.com.br/ws/'.$validated['cep'].'/json/');
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'A consulta de CEP está indisponível no momento.'], 503);
+        }
+
+        if (! $response->successful()) {
+            return response()->json(['message' => 'A consulta de CEP está indisponível no momento.'], 503);
+        }
+
+        $address = $response->json();
+
+        if (! is_array($address)) {
+            return response()->json(['message' => 'A consulta de CEP retornou uma resposta inválida.'], 503);
+        }
+
+        if (! empty($address['erro'])) {
+            return response()->json(['message' => 'CEP não encontrado.'], 404);
+        }
+
+        if (empty($address['uf']) || empty($address['localidade'])) {
+            return response()->json(['message' => 'Não foi possível obter os dados deste CEP.'], 503);
+        }
+
+        return response()->json([
+            'state' => (string) $address['uf'],
+            'city' => (string) $address['localidade'],
+            'district' => (string) ($address['bairro'] ?? ''),
+            'street' => (string) ($address['logradouro'] ?? ''),
+        ]);
+    }
 
     protected function fields(?int $id): array
     {

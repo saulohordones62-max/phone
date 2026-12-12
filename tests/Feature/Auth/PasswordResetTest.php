@@ -2,6 +2,7 @@
 
 use App\Mail\PasswordRecoveryCode;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {

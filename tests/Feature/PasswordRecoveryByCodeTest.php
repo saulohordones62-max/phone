@@ -2,11 +2,14 @@
 
 use App\Mail\PasswordRecoveryCode;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
+    Cache::flush();
     config([
         'mail.default' => 'smtp',
         'mail.from.address' => 'phonetech@example.com',
@@ -49,11 +52,12 @@ test('known and unknown addresses receive the same response without exposing acc
     $knownResponse = $this->post(route('password.email'), ['email' => $user->email]);
     $unknownResponse = $this->post(route('password.email'), ['email' => 'missing@example.com']);
 
-    $knownResponse->assertRedirect(route('password.code'));
-    $unknownResponse->assertRedirect(route('password.code'));
-    expect($knownResponse->getSession()->get('status'))
-        ->toBe($unknownResponse->getSession()->get('status'));
+    $message = 'Se o e-mail estiver cadastrado, enviaremos um código de verificação. Confira sua caixa de entrada.';
+
+    $knownResponse->assertRedirect(route('password.code'))->assertSessionHas('status', $message);
+    $unknownResponse->assertRedirect(route('password.code'))->assertSessionHas('status', $message);
     Mail::assertSent(PasswordRecoveryCode::class, 1);
+    expect(DB::table('password_reset_tokens')->where('email', 'missing@example.com')->exists())->toBeFalse();
 });
 
 test('the code screen is shown and an incorrect code is rejected', function () {
@@ -127,6 +131,11 @@ test('resending after the cooldown invalidates the previous code', function () {
 
         return true;
     });
+
+    $this->post(route('password.code.resend'))
+        ->assertRedirect(route('password.code'));
+    Mail::assertSentTimes(PasswordRecoveryCode::class, 1);
+
     $this->travel(61)->seconds();
 
     $this->post(route('password.code.resend'))
@@ -139,6 +148,24 @@ test('resending after the cooldown invalidates the previous code', function () {
         ->assertSessionHasErrors('code');
     $this->post(route('password.code.verify'), ['code' => $codes[1]])
         ->assertRedirect(route('password.reset'));
+});
+
+test('the password reset step expires ten minutes after code verification', function () {
+    Mail::fake();
+    $user = User::factory()->create();
+    $code = null;
+
+    $this->post(route('password.email'), ['email' => $user->email]);
+    Mail::assertSent(PasswordRecoveryCode::class, function (PasswordRecoveryCode $mail) use (&$code): bool {
+        $code = $mail->code;
+
+        return true;
+    });
+    $this->post(route('password.code.verify'), ['code' => $code]);
+    $this->travel(11)->minutes();
+
+    $this->get(route('password.reset'))
+        ->assertRedirect(route('password.request'));
 });
 
 test('validating the code permits one password reset and invalidates the code', function () {
@@ -213,6 +240,46 @@ test('recovery does not send mail or store a code while SMTP is unconfigured', f
         ->assertSessionHasErrors('email');
 
     Mail::assertNothingSent();
+    expect(DB::table('password_reset_tokens')->where('email', $user->email)->exists())->toBeFalse();
+});
+
+test('SMTP delivery failures show an error and discard the pending code', function () {
+    $user = User::factory()->create();
+    Log::shouldReceive('warning')
+        ->once()
+        ->with('Password recovery email delivery failed.', ['exception' => RuntimeException::class]);
+    Mail::shouldReceive('to')
+        ->once()
+        ->with($user->email)
+        ->andThrow(new RuntimeException('smtp-secret-password'));
+
+    $this->from(route('password.request'))
+        ->post(route('password.email'), ['email' => $user->email])
+        ->assertRedirect(route('password.request'))
+        ->assertSessionHasErrors([
+            'email' => 'Não foi possível enviar o código agora. Verifique a configuração SMTP e tente novamente mais tarde.',
+        ])
+        ->assertSessionMissing('status');
+
+    expect(DB::table('password_reset_tokens')->where('email', $user->email)->exists())->toBeFalse();
+});
+
+test('SMTP resend failures are shown on the verification screen', function () {
+    Mail::fake();
+    $user = User::factory()->create();
+    $this->post(route('password.email'), ['email' => $user->email]);
+    $this->travel(61)->seconds();
+    Mail::shouldReceive('to')
+        ->once()
+        ->with($user->email)
+        ->andThrow(new RuntimeException('smtp-secret-password'));
+
+    $this->from(route('password.code'))
+        ->post(route('password.code.resend'))
+        ->assertRedirect(route('password.code'))
+        ->assertSessionHasErrors('email')
+        ->assertSessionMissing('status');
+
     expect(DB::table('password_reset_tokens')->where('email', $user->email)->exists())->toBeFalse();
 });
 

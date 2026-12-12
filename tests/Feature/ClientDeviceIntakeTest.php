@@ -4,6 +4,7 @@ use App\Models\Client;
 use App\Models\Device;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Http;
 
 function clientDeviceIntakeUser(): User
 {
@@ -54,6 +55,7 @@ function validDeviceIntakeData(int $clientId, array $overrides = []): array
 }
 
 test('a complete client registration normalizes contact fields and keeps a full address', function () {
+    Http::preventStrayRequests();
     $user = clientDeviceIntakeUser();
 
     $this->actingAs($user)->post(route('clients.store'), validClientIntakeData())
@@ -67,6 +69,55 @@ test('a complete client registration normalizes contact fields and keeps a full 
         ->and($client->email)->toBe('maria@example.com')
         ->and($client->address)->toContain('Avenida Paulista, 1000', 'Bela Vista', 'São Paulo - SP', 'CEP 01310100');
     $this->assertDatabaseHas('clients', ['id' => $client->id, 'team_id' => $user->current_team_id]);
+});
+
+test('a valid cep lookup returns the address from ViaCEP', function () {
+    Http::fake([
+        'viacep.com.br/ws/01310100/json/' => Http::response([
+            'uf' => 'SP', 'localidade' => 'Sao Paulo', 'bairro' => 'Bela Vista', 'logradouro' => 'Avenida Paulista',
+        ]),
+    ]);
+
+    $this->actingAs(clientDeviceIntakeUser())->getJson(route('clients.cep.lookup', ['cep' => '01310100']))
+        ->assertOk()
+        ->assertExactJson(['state' => 'SP', 'city' => 'Sao Paulo', 'district' => 'Bela Vista', 'street' => 'Avenida Paulista']);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'viacep.com.br/ws/01310100/json/'));
+});
+
+test('cep lookup reports missing and incomplete postal codes without calling ViaCEP', function () {
+    Http::fake(['viacep.com.br/*' => Http::response(['erro' => true])]);
+    $user = clientDeviceIntakeUser();
+
+    $this->actingAs($user)->getJson(route('clients.cep.lookup', ['cep' => '99999999']))
+        ->assertNotFound()->assertJsonPath('message', 'CEP não encontrado.');
+    $this->actingAs($user)->getJson(route('clients.cep.lookup', ['cep' => '1234']))->assertUnprocessable();
+
+    Http::assertSentCount(1);
+});
+
+test('cep lookup handles an unavailable ViaCEP connection', function () {
+    Http::fake(['viacep.com.br/*' => Http::failedConnection()]);
+
+    $this->actingAs(clientDeviceIntakeUser())->getJson(route('clients.cep.lookup', ['cep' => '01310100']))
+        ->assertStatus(503)
+        ->assertJsonPath('message', 'A consulta de CEP está indisponível no momento.');
+});
+
+test('a changed cep can be looked up and a client address can still be entered manually', function () {
+    Http::fake([
+        'viacep.com.br/ws/01310100/json/' => Http::response(['uf' => 'SP', 'localidade' => 'Sao Paulo', 'bairro' => 'Bela Vista', 'logradouro' => 'Avenida Paulista']),
+        'viacep.com.br/ws/20040002/json/' => Http::response(['uf' => 'RJ', 'localidade' => 'Rio de Janeiro', 'bairro' => 'Centro', 'logradouro' => 'Rua da Assembleia']),
+    ]);
+    $user = clientDeviceIntakeUser();
+
+    $this->actingAs($user)->getJson(route('clients.cep.lookup', ['cep' => '01310100']))->assertOk()->assertJsonPath('city', 'Sao Paulo');
+    $this->actingAs($user)->getJson(route('clients.cep.lookup', ['cep' => '20040002']))->assertOk()->assertJsonPath('city', 'Rio de Janeiro');
+    $this->actingAs($user)->post(route('clients.store'), validClientIntakeData(['cep' => '20040002', 'state' => 'RJ', 'city' => 'Cidade manual', 'district' => 'Bairro manual', 'street' => 'Rua manual']))
+        ->assertRedirect(route('clients.index'));
+
+    $this->assertDatabaseHas('clients', ['team_id' => $user->current_team_id, 'address' => 'Rua manual, 1000, Sala 2, Bairro manual, Cidade manual - RJ, CEP 20040002']);
+    Http::assertSentCount(2);
 });
 
 test('an invalid cpf is rejected with a clear validation message', function () {
@@ -123,6 +174,9 @@ test('a client edit form keeps the existing registration and address fields avai
     $this->actingAs($user)->get(route('clients.edit', $client))->assertOk()
         ->assertSee('Editar cliente')
         ->assertSee('Avenida Paulista')
+        ->assertSee('value="01310-100"', false)
+        ->assertSee('value="sp"', false)
+        ->assertSee('value="Bela Vista"', false)
         ->assertSee('name="address_number"', false);
 });
 

@@ -7,6 +7,7 @@ use App\Mail\PasswordRecoveryCode;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -87,7 +88,11 @@ class PasswordRecoveryController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if (! $token || ! $token->created_at || now()->diffInMinutes($token->created_at) >= 10) {
+            $expiresAt = $token?->created_at
+                ? Carbon::parse($token->created_at)->addMinutes(10)
+                : null;
+
+            if (! $token || ! $expiresAt || $expiresAt->lessThanOrEqualTo(now())) {
                 DB::table('password_reset_tokens')->where('email', $email)->delete();
 
                 return false;
@@ -187,6 +192,12 @@ class PasswordRecoveryController extends Controller
 
     private function issueCode(Request $request, string $email): RedirectResponse
     {
+        if (! $this->smtpIsConfigured()) {
+            return back()->withErrors([
+                'email' => 'O envio de e-mail ainda não está configurado. Preencha os dados SMTP no arquivo .env.',
+            ])->onlyInput('email');
+        }
+
         $request->session()->put(self::EMAIL_SESSION_KEY, $email);
 
         $emailLimiterKey = $this->requestLimiterKey($email);
@@ -198,18 +209,18 @@ class PasswordRecoveryController extends Controller
             || RateLimiter::tooManyAttempts($resendLimiterKey, 1)
             || RateLimiter::tooManyAttempts($ipLimiterKey, 10)
         ) {
-            return to_route('password.code')->with('status', $this->genericRequestMessage());
+            $redirect = $request->routeIs('password.code.resend')
+                ? to_route('password.code')
+                : back();
+
+            return $redirect->withErrors([
+                'email' => 'O limite de solicitações foi atingido. Aguarde antes de pedir outro código.',
+            ])->onlyInput('email');
         }
 
         RateLimiter::hit($emailLimiterKey, 900);
         RateLimiter::hit($resendLimiterKey, 60);
         RateLimiter::hit($ipLimiterKey, 600);
-
-        if (! $this->smtpIsConfigured()) {
-            return back()->withErrors([
-                'email' => 'O envio de e-mail ainda não está configurado. Tente novamente após configurar o SMTP.',
-            ])->onlyInput('email');
-        }
 
         $user = User::query()->where('email', $email)->first();
 
@@ -219,12 +230,17 @@ class PasswordRecoveryController extends Controller
             return to_route('password.code')->with('status', $this->genericRequestMessage());
         }
 
-        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $previousHash = DB::table('password_reset_tokens')->where('email', $email)->value('token');
+
+        do {
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $codeHash = $this->hashCode($code);
+        } while (is_string($previousHash) && hash_equals($previousHash, $codeHash));
 
         DB::table('password_reset_tokens')->updateOrInsert(
             ['email' => $email],
             [
-                'token' => $this->hashCode($code),
+                'token' => $codeHash,
                 'created_at' => now(),
             ],
         );
@@ -236,6 +252,14 @@ class PasswordRecoveryController extends Controller
             Log::warning('Password recovery email delivery failed.', [
                 'exception' => $exception::class,
             ]);
+
+            $redirect = $request->routeIs('password.code.resend')
+                ? to_route('password.code')
+                : back();
+
+            return $redirect->withErrors([
+                'email' => 'Não foi possível enviar o código agora. Verifique a configuração SMTP e tente novamente mais tarde.',
+            ])->onlyInput('email');
         }
 
         return to_route('password.code')->with('status', $this->genericRequestMessage());

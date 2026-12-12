@@ -24,9 +24,15 @@ export default function ForgotPassword({ errors = {} }: Props) {
                     <span className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl border border-blue-300/20 bg-blue-500/15 text-blue-100">
                         <span className="relative">
                             <Smartphone className="size-6" aria-hidden="true" />
-                            <Zap className="absolute -right-2 -bottom-1 size-3 rounded-full bg-[#0b1423] p-0.5 text-blue-200" aria-hidden="true" />
+                            <Zap
+                                className="absolute -right-2 -bottom-1 size-3 rounded-full bg-[#0b1423] p-0.5 text-blue-200"
+                                aria-hidden="true"
+                            />
                         </span>
                     </span>
+                    <p className="mb-2 text-xs font-semibold tracking-[0.18em] text-blue-200/80 uppercase">
+                        PhoneTech Pro
+                    </p>
                     <h1 className="font-display text-xl font-semibold tracking-tight text-white">
                         Recuperar acesso
                     </h1>
@@ -41,7 +47,10 @@ export default function ForgotPassword({ errors = {} }: Props) {
                         {({ processing }) => (
                             <div className="grid gap-5">
                                 <div className="grid gap-2">
-                                    <Label htmlFor="email" className="text-slate-200">
+                                    <Label
+                                        htmlFor="email"
+                                        className="text-slate-200"
+                                    >
                                         E-mail cadastrado
                                     </Label>
                                     <Input
@@ -64,7 +73,10 @@ export default function ForgotPassword({ errors = {} }: Props) {
                                     disabled={processing}
                                 >
                                     {processing && (
-                                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                                        <LoaderCircle
+                                            className="size-4 animate-spin"
+                                            aria-hidden="true"
+                                        />
                                     )}
                                     Enviar código
                                 </Button>
@@ -73,7 +85,10 @@ export default function ForgotPassword({ errors = {} }: Props) {
                     </Form>
 
                     <div className="mt-6 text-center text-sm text-slate-300/75">
-                        <TextLink href={login()} className="text-blue-200 hover:text-white">
+                        <TextLink
+                            href={login()}
+                            className="text-blue-200 hover:text-white"
+                        >
                             Voltar ao login
                         </TextLink>
                     </div>

@@ -41,6 +41,9 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::patch('dashboard/preferences', [DashboardController::class, 'updatePreferences'])->name('dashboard.preferences.update');
     Route::get('/{current_team?}/dashboard', DashboardController::class)->name('dashboard');
     Route::redirect('/', '/orders')->name('home');
+    Route::get('clients/cep', [ClientController::class, 'lookupAddressByCep'])
+        ->middleware('throttle:30,1')
+        ->name('clients.cep.lookup');
     foreach (['clients' => ClientController::class, 'devices' => DeviceController::class, 'orders' => OrderController::class, 'products' => ProductController::class, 'finance' => FinanceController::class, 'docs' => DocController::class, 'users' => UserController::class] as $uri => $c) {
         Route::resource($uri, $c)->except('show');
     }

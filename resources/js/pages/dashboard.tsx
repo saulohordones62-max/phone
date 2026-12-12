@@ -96,7 +96,12 @@ type ServicePerformance = {
 };
 
 type ServiceFilter = {
-    period: 'today' | 'last_7_days' | 'last_30_days' | 'last_12_months' | 'custom';
+    period:
+        | 'today'
+        | 'last_7_days'
+        | 'last_30_days'
+        | 'last_12_months'
+        | 'custom';
     from: string;
     to: string;
 };
@@ -451,42 +456,74 @@ function ServicePerformanceChart({
     filter: ServiceFilter;
     href: string;
 }) {
-    const maximum = Math.max(1, ...performance.items.map((item) => item.quantity));
+    const maximum = Math.max(
+        1,
+        ...performance.items.map((item) => item.quantity),
+    );
 
     return (
         <section
             aria-labelledby="service-performance-heading"
-            className="anim-rise min-w-0 rounded-2xl border border-white/[0.075] bg-gradient-to-br from-card to-violet-950/15 p-5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:p-6"
+            className="min-w-0 anim-rise rounded-2xl border border-white/[0.075] bg-gradient-to-br from-card to-violet-950/15 p-5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] sm:p-6"
         >
             <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <h2 id="service-performance-heading" className="text-sm font-semibold text-foreground">
+                    <h2
+                        id="service-performance-heading"
+                        className="text-sm font-semibold text-foreground"
+                    >
                         Serviços mais realizados
                     </h2>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        OS finalizadas, prontas para retirada ou entregues · {performance.total} serviços
+                        OS finalizadas, prontas para retirada ou entregues ·{' '}
+                        {performance.total} serviços
                     </p>
                 </div>
-                <form action={href} method="get" className="grid w-full gap-2 sm:w-auto sm:grid-cols-[auto_auto_auto_auto] sm:items-end">
+                <form
+                    action={href}
+                    method="get"
+                    className="grid w-full gap-2 sm:w-auto sm:grid-cols-[auto_auto_auto_auto] sm:items-end"
+                >
                     <label className="grid gap-1 text-[11px] text-muted-foreground">
                         Período
-                        <select name="service_period" defaultValue={filter.period} className="h-9 rounded-lg border border-white/10 bg-background px-2 text-foreground">
+                        <select
+                            name="service_period"
+                            defaultValue={filter.period}
+                            className="h-9 rounded-lg border border-white/10 bg-background px-2 text-foreground"
+                        >
                             <option value="today">Hoje</option>
                             <option value="last_7_days">Últimos 7 dias</option>
-                            <option value="last_30_days">Últimos 30 dias</option>
-                            <option value="last_12_months">Últimos 12 meses</option>
+                            <option value="last_30_days">
+                                Últimos 30 dias
+                            </option>
+                            <option value="last_12_months">
+                                Últimos 12 meses
+                            </option>
                             <option value="custom">Personalizado</option>
                         </select>
                     </label>
                     <label className="grid gap-1 text-[11px] text-muted-foreground">
                         De
-                        <input type="date" name="service_from" defaultValue={filter.from} className="h-9 rounded-lg border border-white/10 bg-background px-2 text-foreground" />
+                        <input
+                            type="date"
+                            name="service_from"
+                            defaultValue={filter.from}
+                            className="h-9 rounded-lg border border-white/10 bg-background px-2 text-foreground"
+                        />
                     </label>
                     <label className="grid gap-1 text-[11px] text-muted-foreground">
                         Até
-                        <input type="date" name="service_to" defaultValue={filter.to} className="h-9 rounded-lg border border-white/10 bg-background px-2 text-foreground" />
+                        <input
+                            type="date"
+                            name="service_to"
+                            defaultValue={filter.to}
+                            className="h-9 rounded-lg border border-white/10 bg-background px-2 text-foreground"
+                        />
                     </label>
-                    <button type="submit" className="h-9 rounded-lg bg-blue-500 px-3 text-xs font-semibold text-white transition hover:bg-blue-400">
+                    <button
+                        type="submit"
+                        className="h-9 rounded-lg bg-blue-500 px-3 text-xs font-semibold text-white transition hover:bg-blue-400"
+                    >
                         Aplicar
                     </button>
                 </form>
@@ -495,13 +532,31 @@ function ServicePerformanceChart({
             {performance.items.length > 0 ? (
                 <div className="grid gap-3">
                     {performance.items.map((item) => (
-                        <div key={item.name} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2">
-                            <span className="truncate text-xs font-medium text-foreground/90" title={item.name}>{item.name}</span>
-                            <span className="text-right text-xs tabular-nums text-muted-foreground">
-                                {item.quantity.toLocaleString('pt-BR')} · {item.percentage.toLocaleString('pt-BR')}%
+                        <div
+                            key={item.name}
+                            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2"
+                        >
+                            <span
+                                className="truncate text-xs font-medium text-foreground/90"
+                                title={item.name}
+                            >
+                                {item.name}
                             </span>
-                            <div className="col-span-2 h-2 overflow-hidden rounded-full bg-white/[0.06]" role="img" aria-label={`${item.name}: ${item.quantity} serviços, ${item.percentage}% do total`}>
-                                <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-blue-400" style={{ width: `${(item.quantity / maximum) * 100}%` }} />
+                            <span className="text-right text-xs text-muted-foreground tabular-nums">
+                                {item.quantity.toLocaleString('pt-BR')} ·{' '}
+                                {item.percentage.toLocaleString('pt-BR')}%
+                            </span>
+                            <div
+                                className="col-span-2 h-2 overflow-hidden rounded-full bg-white/[0.06]"
+                                role="img"
+                                aria-label={`${item.name}: ${item.quantity} serviços, ${item.percentage}% do total`}
+                            >
+                                <div
+                                    className="h-full rounded-full bg-gradient-to-r from-violet-500 to-blue-400"
+                                    style={{
+                                        width: `${(item.quantity / maximum) * 100}%`,
+                                    }}
+                                />
                             </div>
                         </div>
                     ))}
