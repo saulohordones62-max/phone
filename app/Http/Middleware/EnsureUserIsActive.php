@@ -28,6 +28,16 @@ class EnsureUserIsActive
         }
 
         if ($user) {
+            $currentTeam = $user->currentTeam;
+
+            if (! $currentTeam || ! $user->belongsToTeam($currentTeam)) {
+                $fallbackTeam = $user->fallbackTeam();
+
+                if ($fallbackTeam) {
+                    $user->switchTeam($fallbackTeam);
+                }
+            }
+
             $lastActivity = (int) $request->session()->get('auth.last_activity_at', now()->timestamp);
 
             if (now()->timestamp - $lastActivity >= 900) {
